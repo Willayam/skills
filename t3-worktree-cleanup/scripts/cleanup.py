@@ -218,13 +218,14 @@ def process_cwds():
 
 def discover_repos(project_roots):
     """Map git common dir -> main checkout path."""
+    # Path.exists raises on a folder this user can't read, such as a volume's .fseventsd.
     candidates = set(project_roots)
     for parent in REPO_PARENTS:
         if parent.is_dir():
-            candidates.update(str(p) for p in parent.iterdir() if (p / ".git").exists())
+            candidates.update(str(p) for p in parent.iterdir() if os.path.exists(p / ".git"))
     for root in WORKTREE_ROOTS:
         if root.is_dir():
-            candidates.update(str(p) for p in root.glob("*/*") if (p / ".git").exists())
+            candidates.update(str(p) for p in root.glob("*/*") if os.path.exists(p / ".git"))
     repos = {}
     for c in sorted(candidates):
         if not os.path.isdir(c):
