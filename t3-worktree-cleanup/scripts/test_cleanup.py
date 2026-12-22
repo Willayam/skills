@@ -79,6 +79,45 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn("untracked", cleanup.prepare_archive(self.wt, self.ctx))
         self.assertFalse(cleanup.remote_archive(self.wt))
 
+    def dirty(self):
+        (self.path / "file.txt").write_text("edited, never committed\n")
+        (self.path / "new.txt").write_text("untracked\n")
+        (self.path / "link").symlink_to("/tmp")
+
+    def test_stale_uncommitted_work_reaches_remote(self):
+        self.dirty()
+        with patch.object(cleanup, "github_owner", return_value="willayam"):
+            self.assertIsNone(cleanup.commit_stale(self.wt, self.ctx))
+        self.assertTrue(self.path.is_dir())
+        ref = cleanup.archive_branch(self.wt)
+        files = self.git(self.remote, "ls-tree", "--name-only", ref).split()
+        self.assertEqual(files, ["file.txt", "new.txt"])
+        self.assertEqual(self.git(self.remote, "show", ref + ":file.txt"), "edited, never committed\n")
+
+    def test_uncommitted_work_stays_put_when_not_ours_recent_env_or_large(self):
+        self.dirty()
+        before = self.git(self.path, "status", "--short")
+        with patch.object(cleanup, "github_owner", return_value="client"):
+            self.assertIn("someone else", cleanup.commit_stale(self.wt, self.ctx))
+        with patch.object(cleanup, "github_owner", return_value="willayam"):
+            with patch.object(cleanup, "MAX_COMMIT_FILE", 3):
+                self.assertIn("over 50 MB", cleanup.commit_stale(self.wt, self.ctx))
+            self.now -= 7 * 86400
+            self.assertIn("seven days", cleanup.commit_stale(self.wt, self.ctx))
+            self.now += 7 * 86400
+            (self.path / ".env.local").write_text("KEY=1\n")
+            self.assertIn("env file", cleanup.commit_stale(self.wt, self.ctx))
+            (self.path / ".env.local").unlink()
+        self.assertEqual(self.git(self.path, "status", "--short"), before)
+        self.assertEqual(self.git(self.path, "rev-parse", "HEAD").strip(), self.wt["head"])
+
+    def test_secret_in_uncommitted_work_is_not_pushed(self):
+        self.dirty()
+        with patch.object(cleanup, "github_owner", return_value="willayam"), \
+                patch.object(cleanup, "scan_unpublished", return_value="secret scan flagged"):
+            self.assertIn("not pushed", cleanup.commit_stale(self.wt, self.ctx))
+        self.assertFalse(cleanup.remote_archive(self.wt))
+
     def test_recent_source_and_thread_activity_hold(self):
         self.now = (self.path / "file.txt").stat().st_mtime + 60
         self.assertIn("seven days", cleanup.archive_blocker(self.wt, self.ctx))

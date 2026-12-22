@@ -12,9 +12,21 @@ default. `--apply` performs the selected backup or cleanup action.
 ```bash
 python3 ~/Development/skills/t3-worktree-cleanup/scripts/cleanup.py          # report only
 python3 ~/Development/skills/t3-worktree-cleanup/scripts/cleanup.py --apply  # remove what passes
+python3 ~/Development/skills/t3-worktree-cleanup/scripts/cleanup.py --commit-stale --apply  # commit and back up uncommitted work, never remove
 python3 ~/Development/skills/t3-worktree-cleanup/scripts/cleanup.py --prepare-archives  # stale-work report
 python3 ~/Development/skills/t3-worktree-cleanup/scripts/cleanup.py --prepare-archives --apply  # push backups, never remove
 ```
+
+## Uncommitted work
+
+`--commit-stale --apply` saves uncommitted edits and untracked files in worktrees idle for seven
+days. It commits them on the worktree's own branch, scans the commit with Gitleaks, and pushes it
+to an `archive/` branch. The commit counts as activity, so the worktree stays another seven days.
+Undo the commit with `git reset HEAD~1`.
+
+It only touches repos whose GitHub owner is in `OWN_OWNERS`. Uncommitted work in a client's or an
+upstream project's repo is held and reported. So are detached checkouts, env files, files over
+50 MB, and worktrees that a running, open or pinned thread uses.
 
 ## Seven-day archive flow
 
@@ -81,7 +93,7 @@ worktrees whose folder is gone are listed and left alone.
 2. Install Gitleaks with `brew install gitleaks`. Without it, worktrees with unpushed commits are
    held instead of backed up.
 3. Install Fleet's nightly job from the Fleet checkout with `/usr/bin/python3 ops/nightly.py install`.
-   It runs `--prepare-archives --apply` and then `--apply` every night at 03:30, or on wake if the
+   It runs `--commit-stale --apply`, `--prepare-archives --apply` and then `--apply` every night at 03:30, or on wake if the
    Mac slept through it. The "Nightly upkeep" section of the Fleet README describes the job.
 
 The job can't archive T3 threads. Each Mac's T3 task "Nightly machine check" reads the job's report
