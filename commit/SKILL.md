@@ -85,10 +85,12 @@ Use pathspecs for cleanly separated files:
 git add path/to/file
 ```
 
-Use interactive or patch staging for mixed files:
+For mixed files, `git add -p` needs an interactive terminal. Save the diff to a temporary patch file, keep only the hunks for this commit, and stage that file:
 
 ```bash
-git add -p path/to/file
+git diff -- path/to/file > <patch-file>
+# edit <patch-file> down to the hunks for this commit
+git apply --cached --recount <patch-file>
 ```
 
 For untracked files, inspect contents before staging:
